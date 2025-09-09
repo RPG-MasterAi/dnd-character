@@ -276,7 +276,7 @@ impl Character {
             background_index,
             background_description,
             experience_points: 0,
-            money: 0,
+            money: 20,
             inventory: HashMap::new(),
 
             abilities_score,
