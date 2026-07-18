@@ -182,9 +182,16 @@ pub enum ChoosableCustomLevelFeature {
     /// https://dnd5eapi.rpgmaster.ai/api/2014/features/metamagic-1
     /// https://dnd5eapi.rpgmaster.ai/api/2014/features/metamagic-2
     /// https://dnd5eapi.rpgmaster.ai/api/2014/features/metamagic-3
-    Metamagic,
-    /// https://dnd5eapi.rpgmaster.ai/api/2014/features/eldritch-invocations
-    EldritchInvocations,
+    ///
+    /// The payload is the number of picks granted: metamagic-1 grants 2,
+    /// metamagic-2 and metamagic-3 grant 1 each (2+1+1 = 4 total at level 20).
+    /// The serialized index stays "metamagic" (serde_variant returns the
+    /// variant name for newtype variants too).
+    Metamagic(u8),
+    /// Eldritch Invocations grow with the warlock invocations-known table
+    /// (see INVOCATIONS_KNOWN in set_level), not with per-level features.
+    /// The payload is the number of new picks granted by the level-up.
+    EldritchInvocations(u8),
     /// https://dnd5eapi.rpgmaster.ai/api/2014/features/dragon-ancestor
     DragonAncestor,
 }
@@ -463,7 +470,7 @@ impl ChoosableCustomLevelFeature {
                     RangerTerrainTypeSwamp,
                 ]]
             }
-            ChoosableCustomLevelFeature::Metamagic => {
+            ChoosableCustomLevelFeature::Metamagic(picks) => {
                 let all_metamagics = vec![
                     MetamagicCarefulSpell,
                     MetamagicDistantSpell,
@@ -475,9 +482,9 @@ impl ChoosableCustomLevelFeature {
                     MetamagicTwinnedSpell,
                 ];
 
-                vec![all_metamagics.clone(), all_metamagics]
+                vec![all_metamagics; (*picks).max(1) as usize]
             }
-            ChoosableCustomLevelFeature::EldritchInvocations => {
+            ChoosableCustomLevelFeature::EldritchInvocations(picks) => {
                 let all_eldritch_invocations = vec![
                     EldritchInvocationAgonizingBlast,
                     EldritchInvocationArmorOfShadows,
@@ -513,7 +520,7 @@ impl ChoosableCustomLevelFeature {
                     EldritchInvocationWitchSight,
                 ];
 
-                vec![all_eldritch_invocations.clone(), all_eldritch_invocations]
+                vec![all_eldritch_invocations; (*picks).max(1) as usize]
             }
             ChoosableCustomLevelFeature::DragonAncestor => {
                 vec![vec![
@@ -575,10 +582,14 @@ impl CustomLevelFeatureType {
             }
             //"magical-secrets-1" | "magical-secrets-2" | "magical-secrets-3" => Some(Choosable(ChooseTwoSpellForAnyClass)), TODO: Implement this
             "magical-secrets-1" | "magical-secrets-2" | "magical-secrets-3" => Some(Ignored),
+            // Ignored until the warlock spell picker implements Mystic Arcanum:
+            // the old mapping produced a pending choice with an EMPTY option
+            // list (to_options returns vec![vec![]]) which the client can
+            // never complete and whose apply is a guaranteed 404.
             "mystic-arcanum-6th-level"
             | "mystic-arcanum-7th-level"
             | "mystic-arcanum-8th-level"
-            | "mystic-arcanum-9th-level" => Some(Choosable(ChooseOne6thLevelSpellFromWarlockList)),
+            | "mystic-arcanum-9th-level" => Some(Ignored),
             "paladin-fighting-style" => Some(Choosable(PaladinFightingStyle)),
             "primal-champion" => Some(Sheet(PrimalChampion)),
             // TODO: Implement https://www.dnd5eapi.co/api/features/diamond-soul
@@ -668,14 +679,16 @@ impl CustomLevelFeatureType {
             // ignored until implementation?
             "oath-spells" => Some(Ignored),
             "natural-recovery" => Some(Ignored),
-            "eldritch-invocations" => Some(Choosable(EldritchInvocations)),
-            x if x.starts_with("metamagic-") => {
-                if x.len() == 11 {
-                    Some(Choosable(Metamagic))
-                } else {
-                    Some(Ignored)
-                }
-            }
+            // The level-2 "eldritch-invocations" feature is covered by the
+            // invocations-known table handled in set_level (which also grants
+            // the later picks): mapping it here too would double-count.
+            "eldritch-invocations" => Some(Ignored),
+            // Explicit pick counts from the game data (choose 2 at level 3,
+            // choose 1 at levels 10 and 17). Individual powers such as
+            // "metamagic-careful-spell" fall through to Ignored.
+            "metamagic-1" => Some(Choosable(Metamagic(2))),
+            "metamagic-2" | "metamagic-3" => Some(Choosable(Metamagic(1))),
+            x if x.starts_with("metamagic-") => Some(Ignored),
             "hunters-prey" => Some(Choosable(HuntersPrey)),
             x if x.starts_with("hunters-prey-") => Some(Ignored),
             "superior-hunters-defense" => Some(Choosable(SuperiorHuntersDefense)),
@@ -823,6 +836,27 @@ impl Class {
                 },
                 Ignored => {}
             });
+
+        // Eldritch Invocations are not granted by per-level features but by
+        // the invocations-known table: emit one pending choice with as many
+        // slots as invocations gained by this level-up. Values match the
+        // warlock `class_specific.invocations_known` column of the game data.
+        if self.index() == "warlock" {
+            const INVOCATIONS_KNOWN: [u8; 20] = [
+                0, 2, 2, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 8,
+            ];
+            let known_at = |level: u8| -> u8 {
+                if level == 0 {
+                    0
+                } else {
+                    INVOCATIONS_KNOWN[(level.min(20) - 1) as usize]
+                }
+            };
+            let gained = known_at(new_level).saturating_sub(known_at(self.1.level));
+            if gained > 0 {
+                pending_features.push(ChoosableCustomLevelFeature::EldritchInvocations(gained));
+            }
+        }
 
         self.1.level = new_level;
 
@@ -1257,4 +1291,87 @@ pub async fn get_spellcasting_slots(
         .spellcasting;
 
     Ok(spellcasting_slots)
+}
+
+#[cfg(test)]
+mod level_feature_fix_tests {
+    use super::*;
+
+    #[test]
+    fn metamagic_pick_counts_follow_game_data() {
+        // metamagic-1 (level 3) grants 2 picks, metamagic-2/-3 grant 1 each
+        assert!(matches!(
+            CustomLevelFeatureType::identify("metamagic-1".to_string()),
+            Some(CustomLevelFeatureType::Choosable(
+                ChoosableCustomLevelFeature::Metamagic(2)
+            ))
+        ));
+        assert!(matches!(
+            CustomLevelFeatureType::identify("metamagic-2".to_string()),
+            Some(CustomLevelFeatureType::Choosable(
+                ChoosableCustomLevelFeature::Metamagic(1)
+            ))
+        ));
+        assert!(matches!(
+            CustomLevelFeatureType::identify("metamagic-3".to_string()),
+            Some(CustomLevelFeatureType::Choosable(
+                ChoosableCustomLevelFeature::Metamagic(1)
+            ))
+        ));
+        // individual powers stay ignored
+        assert!(matches!(
+            CustomLevelFeatureType::identify("metamagic-careful-spell".to_string()),
+            Some(CustomLevelFeatureType::Ignored)
+        ));
+    }
+
+    #[test]
+    fn to_options_emits_one_slot_per_pick() {
+        assert_eq!(ChoosableCustomLevelFeature::Metamagic(2).to_options().len(), 2);
+        assert_eq!(ChoosableCustomLevelFeature::Metamagic(1).to_options().len(), 1);
+        assert_eq!(
+            ChoosableCustomLevelFeature::EldritchInvocations(3).to_options().len(),
+            3
+        );
+        // every slot carries the full option list
+        assert_eq!(
+            ChoosableCustomLevelFeature::Metamagic(1).to_options()[0].len(),
+            8
+        );
+    }
+
+    #[test]
+    fn mystic_arcanum_and_invocation_features_are_ignored() {
+        for index in [
+            "mystic-arcanum-6th-level",
+            "mystic-arcanum-7th-level",
+            "mystic-arcanum-8th-level",
+            "mystic-arcanum-9th-level",
+            "eldritch-invocations",
+            "eldritch-invocation-agonizing-blast",
+        ] {
+            assert!(
+                matches!(
+                    CustomLevelFeatureType::identify(index.to_string()),
+                    Some(CustomLevelFeatureType::Ignored)
+                ),
+                "{index} should be Ignored"
+            );
+        }
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn index_str_is_stable_with_payload() {
+        // The pending-choice index stored in the DB must NOT change with the
+        // new payload, or existing rows and the Flutter app would break.
+        assert_eq!(
+            ChoosableCustomLevelFeature::Metamagic(2).as_index_str(),
+            "metamagic"
+        );
+        assert_eq!(
+            ChoosableCustomLevelFeature::EldritchInvocations(1).as_index_str(),
+            "eldritchInvocations"
+        );
+    }
 }
