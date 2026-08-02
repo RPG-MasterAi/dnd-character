@@ -376,7 +376,11 @@ impl ChoosableCustomLevelFeature {
                 vec![ability_names.clone(), ability_names]
             }
             ChoosableCustomLevelFeature::WarlockPact => {
-                vec![vec![PactOfTheChain, PactOfTheBlade, PactOfTheTome]]
+                // Pact of the Tome is deliberately NOT offered: it grants three
+                // extra cantrips from any class list, and nothing in the sheet
+                // records them, so the player would pick a pact and receive
+                // nothing. The variant stays for characters who already have it.
+                vec![vec![PactOfTheChain, PactOfTheBlade]]
             }
             ChoosableCustomLevelFeature::AdditionalFighterFightingStyle
             | ChoosableCustomLevelFeature::FighterFightingStyle => {
@@ -492,7 +496,9 @@ impl ChoosableCustomLevelFeature {
                     EldritchInvocationBeastSpeech,
                     EldritchInvocationBeguilingInfluence,
                     EldritchInvocationBewitchingWhispers,
-                    EldritchInvocationBookOfAncientSecrets,
+                    // Book of Ancient Secrets is deliberately NOT offered: it
+                    // grants ritual spells the sheet does not record. The
+                    // variant stays for characters who already have it.
                     EldritchInvocationChainsOfCarceri,
                     EldritchInvocationDevilsSight,
                     EldritchInvocationDreadfulWord,
