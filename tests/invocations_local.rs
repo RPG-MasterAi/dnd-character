@@ -94,3 +94,22 @@ async fn warlock_level_11_no_longer_emits_empty_mystic_arcanum_choice() {
         );
     }
 }
+
+#[test]
+fn pact_boon_choice_is_saved_on_the_sheet() {
+    use dnd_character::api::classes::ChoosableCustomLevelFeatureOption;
+
+    let mut character = new_warlock();
+    let class = character.classes.0.iter_mut().next().unwrap().1;
+
+    // The old code printed "not yet implemented" and dropped the choice:
+    // the player picked a pact, the request returned 200, nothing was saved.
+    class.apply_option(ChoosableCustomLevelFeatureOption::PactOfTheBlade);
+    assert_eq!(class.1.warlock_pact.as_deref(), Some("pact-of-the-blade"));
+
+    // The sheet stores the index, and it must survive a serde round trip.
+    let json = serde_json::to_value(&character).expect("serialize");
+    let back: Character = serde_json::from_value(json).expect("deserialize");
+    let class = back.classes.0.values().next().unwrap();
+    assert_eq!(class.1.warlock_pact.as_deref(), Some("pact-of-the-blade"));
+}

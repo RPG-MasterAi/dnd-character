@@ -100,6 +100,9 @@ pub struct ClassProperties {
     pub sorcerer_metamagic: Option<Vec<String>>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub warlock_eldritch_invocation: Option<Vec<String>>,
+    /// Index of the Pact Boon chosen at level 3 (pact-of-the-chain/blade/tome)
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub warlock_pact: Option<String>,
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub sorcerer_dragon_ancestor: Option<String>,
     #[cfg_attr(

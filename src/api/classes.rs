@@ -1100,7 +1100,9 @@ impl Class {
             StrengthPlusOne | DexterityPlusOne | ConstitutionPlusOne | IntelligencePlusOne
             | WisdomPlusOne | CharismaPlusOne => self.increase_score(option),
             PactOfTheChain | PactOfTheBlade | PactOfTheTome => {
-                println!("Pact of the Chain, Blade or Tome not yet implemented");
+                self.1
+                    .warlock_pact
+                    .replace(option.as_index_str().to_string());
             }
             HuntersPreyGiantKiller | HuntersPreyHordeBreaker | HuntersPreyColossusSlayer => {
                 self.1
