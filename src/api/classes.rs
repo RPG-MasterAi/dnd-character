@@ -692,7 +692,9 @@ impl CustomLevelFeatureType {
             "hunters-prey" => Some(Choosable(HuntersPrey)),
             x if x.starts_with("hunters-prey-") => Some(Ignored),
             "superior-hunters-defense" => Some(Choosable(SuperiorHuntersDefense)),
-            x if x.starts_with("superior-hunters-defenese-") => Some(Ignored),
+            // NB: was misspelled "defenese", so the three options fell through
+            // to None and all landed on the sheet as if the ranger had them all.
+            x if x.starts_with("superior-hunters-defense-") => Some(Ignored),
             //x if x.starts_with("bard-expertise-")|| x.starts_with("rogue-expertise-") => Some(Choosable(MultiplyTwoSkillProficiency)),
             x if x.starts_with("bard-expertise-") || x.starts_with("rogue-expertise-") => {
                 Some(Ignored)
